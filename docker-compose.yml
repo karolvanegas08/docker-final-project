@@ -1,0 +1,99 @@
+services:
+
+  db:
+    image: mysql:8.0
+    container_name: mysql-db
+    restart: always
+
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+
+    ports:
+      - "3306:3306"
+
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    networks:
+      app-network:
+        ipv4_address: 172.20.0.10
+
+  java-service:
+    build: ./java-service
+    container_name: java-service
+    restart: always
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    ports:
+      - "8080:8080"
+
+    environment:
+      DB_HOST: db
+      DB_NAME: school_db
+      DB_USER: root
+      DB_PASSWORD: root123
+
+    networks:
+      app-network:
+        ipv4_address: 172.20.0.11
+
+  python-service:
+    build: ./python-service
+    container_name: python-service
+    restart: always
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    ports:
+      - "5000:5000"
+
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: school_db
+      DB_USER: root
+      DB_PASSWORD: root123
+
+    networks:
+      app-network:
+        ipv4_address: 172.20.0.12
+
+  node-service:
+    build: ./node-service
+    container_name: node-service
+    restart: always
+
+    depends_on:
+      - java-service
+      - python-service
+
+    ports:
+      - "3000:3000"
+
+    networks:
+      app-network:
+        ipv4_address: 172.20.0.13
+
+volumes:
+  mysql_data:
+
+networks:
+  app-network:
+    driver: bridge
+
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+          gateway: 172.20.0.1
